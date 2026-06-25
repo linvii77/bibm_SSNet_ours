@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Logs & temp
+logs/
+*.log
+slurm_logs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Data (download separately)
+data/LA/
+data/ACDC/
+
+# Duplicate HPC artifacts inside model dir
+model/AMOS_SSNet_5p/VNet/code/
+model/AMOS_SSNet_5p/VNet/log/
+
+# Redundant checkpoints (keep best only)
+model/AMOS_SSNet_5p/VNet/VNet_final_model.pth
+model/AMOS_SSNet_5p/VNet/VNet_best_model_hpc.pth
+
+# Original SS-Net pretrained (not used for ECCV experiments)
+pretrained_pth/
+
+# OS
+.DS_Store
+Thumbs.db

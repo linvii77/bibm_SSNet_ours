@@ -1,0 +1,10 @@
+[14:55:32.992] Namespace(eccv_root='/home/xjtluaiac2024/Desktop/ECCV', exp='SSNet', model='VNet', max_iteration=5, batch_size=4, labeled_bs=2, base_lr=0.001, n_filters=32, deterministic=1, seed=1337, num_classes=16, split_labeled='labeled_5p', split_unlabeled='unlabeled_5p', split_eval='eval', gpu='0', consistency=1.0, consistency_rampup=40.0, magnitude=10.0, patch_size=[64, 128, 128])
+[14:55:33.212] 103 iterations per epoch (labeled=103, unlabeled=103)
+[14:55:35.942] iteration 1 : loss : 0.984702, loss_dice: 0.983152, loss_lds: 0.129269, loss_cl_l: 0.501075, loss_cl_u: 0.505544
+[14:55:36.812] iteration 2 : loss : 0.975214, loss_dice: 0.973230, loss_lds: 0.139878, loss_cl_l: 0.734391, loss_cl_u: 0.811320
+[14:55:37.612] iteration 3 : loss : 0.989311, loss_dice: 0.987756, loss_lds: 0.139706, loss_cl_l: 0.136317, loss_cl_u: 0.773601
+[14:55:38.442] iteration 4 : loss : 0.956248, loss_dice: 0.954336, loss_lds: 0.135119, loss_cl_l: 0.642836, loss_cl_u: 0.843673
+[14:55:39.263] iteration 5 : loss : 0.970501, loss_dice: 0.968394, loss_lds: 0.160860, loss_cl_l: 0.654201, loss_cl_u: 0.865559
+[14:55:39.375] saved final model to ./model/AMOS_SSNet_5p/VNet/VNet_final_model.pth (best_dice=0.000000)
+[19:51:10.234] Namespace(eccv_root='/home/xjtluaiac2024/Desktop/ECCV', exp='SSNet', model='VNet', max_iteration=5, batch_size=4, labeled_bs=2, base_lr=0.01, n_filters=32, deterministic=1, seed=1337, num_classes=16, split_labeled='labeled_5p', split_unlabeled='unlabeled_5p', split_eval='eval', gpu='0', consistency=1.0, consistency_rampup=40.0, magnitude=10.0, patch_size=[64, 128, 128])
+[19:51:10.545] 103 iterations per epoch (labeled=103, unlabeled=103)

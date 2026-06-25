@@ -1,0 +1,11 @@
+# PyTorch: install separately for your CUDA version, e.g.
+#   pip install torch==1.8.0+cu111 -f https://download.pytorch.org/whl/torch_stable.html
+numpy==1.23.5
+scipy==1.9.3
+tqdm==4.64.1
+h5py==3.8.0
+MedPy==0.4.0
+tensorboardX==2.6
+scikit-image==0.19.3
+nibabel==4.0.2
+SimpleITK==2.2.1
