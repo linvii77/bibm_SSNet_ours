@@ -5,16 +5,18 @@
 
 set -euo pipefail
 
-HPC_USER="${HPC_USER:-yuangluo22}"
-HPC_HOST="${HPC_HOST:-login.hpc.xjtlu.edu.cn}"
-ROOT="${SSNET_HPC_ROOT:-/gpfs/work/aac/yuangluo22/SS-Net-eccv}"
+HPC_USER="${HPC_USER:-zimuzhang2302}"
+HPC_HOST="${HPC_HOST:-xeclogin.hpc.xjtlu.edu.cn}"
+ROOT="${SSNET_HPC_ROOT:-/gpfs/work/aac/zimuzhang2302/SS-Net-eccv}"
 INTERVAL="${INTERVAL:-5}"
 
 SYN_MAX=30000
-AMOS_MAX=15000
+AMOS_MAX=30000
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=10)
-if [ -n "${HPC_PASS:-}" ]; then
+if [ -n "${HPC_PASS_FILE:-}" ]; then
+  SSH=(sshpass -f "${HPC_PASS_FILE}" ssh "${SSH_OPTS[@]}" "${HPC_USER}@${HPC_HOST}")
+elif [ -n "${HPC_PASS:-}" ]; then
   SSH=(sshpass -p "${HPC_PASS}" ssh "${SSH_OPTS[@]}" "${HPC_USER}@${HPC_HOST}")
 else
   SSH=(ssh "${SSH_OPTS[@]}" "${HPC_USER}@${HPC_HOST}")
@@ -54,8 +56,8 @@ job_status() {
 }
 
 while true; do
-  syn_log=$(remote "ls -t ${ROOT}/slurm_logs/ssnet_syn20p_*.out 2>/dev/null | head -1" || true)
-  amos_log=$(remote "ls -t ${ROOT}/slurm_logs/ssnet_amos5p_*.out 2>/dev/null | head -1" || true)
+  syn_log=$(remote "ls -t ${ROOT}/slurm_logs/ssnet_syn*.out 2>/dev/null | head -1" || true)
+  amos_log=$(remote "ls -t ${ROOT}/slurm_logs/ssnet_amos*.out 2>/dev/null | head -1" || true)
 
   syn_line=$( [ -n "$syn_log" ] && parse_latest "$syn_log" || echo "" )
   amos_line=$( [ -n "$amos_log" ] && parse_latest "$amos_log" || echo "" )
@@ -66,9 +68,9 @@ while true; do
   amos_loss=$(echo "$amos_line" | sed -n 's/.*loss_dice: \([^,]*\).*/\1/p')
 
   syn_val=$( [ -n "$syn_log" ] && parse_val "$syn_log" "mean_dice" || echo "" )
-  amos_val=$( [ -n "$amos_log" ] && parse_val "$amos_log" "Best_dice" || echo "" )
+  amos_val=$( [ -n "$amos_log" ] && parse_val "$amos_log" "eval_mean_dice" || echo "" )
   syn_dice=$(echo "$syn_val" | sed -n 's/.*mean_dice : \([^ ]*\).*/\1/p')
-  amos_dice=$(echo "$amos_val" | sed -n 's/.*Best_dice.*/&/p' | sed -n 's/.*Best_dice[^0-9]*\([0-9.]*\).*/\1/p')
+  amos_dice=$(echo "$amos_val" | sed -n 's/.*eval_mean_dice : \([^ ]*\).*/\1/p')
 
   syn_extra=""
   amos_extra=""

@@ -1,4 +1,5 @@
 import numpy as np
+import numpy as _np_compat; _np_compat.bool = bool if not hasattr(_np_compat, "bool") else _np_compat.bool
 import torch
 from medpy import metric
 from scipy.ndimage import zoom

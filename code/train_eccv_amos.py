@@ -15,11 +15,26 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 from tqdm import tqdm
 
-from dataloaders.dataset import RandomCrop, RandomRotFlip, ToTensor
+from dataloaders.dataset import RandomCrop, ToTensor
 from dataloaders.eccv_dataset import AMOSDataset
+
+
+class AMOSSafeAugment:
+    """Safe 3D augmentation for AMOS: flip only on AP (axis 0) and SI (axis 2).
+    Skips axis-1 (L/R) flips and in-plane rotations that swap Left/Right Kidney."""
+    def __call__(self, sample):
+        image, label = sample['image'], sample['label']
+        if np.random.random() > 0.5:
+            image = np.flip(image, axis=0).copy()
+            label = np.flip(label, axis=0).copy()
+        if np.random.random() > 0.5:
+            image = np.flip(image, axis=2).copy()
+            label = np.flip(label, axis=2).copy()
+        return {'image': image, 'label': label}
 from dataloaders.eccv_io import ECCV_ROOT, read_amos, read_split_lines
 from networks.net_factory import net_factory
 from utils import contrastive_losses, feature_memory, losses, ramps, test_3d_patch
+from utils.fused_proxy import FusedProxyLoss
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--eccv_root', type=str, default=ECCV_ROOT, help='ECCV data root (read-only)')
@@ -41,6 +56,13 @@ parser.add_argument('--consistency', type=float, default=1.0, help='consistency 
 parser.add_argument('--consistency_rampup', type=float, default=40.0, help='consistency rampup')
 parser.add_argument('--magnitude', type=float, default=10.0, help='VAT magnitude')
 parser.add_argument('--patch_size', type=int, nargs=3, default=[64, 128, 128], help='3D patch size')
+parser.add_argument('--lambda_cdba',           type=float, default=0.0)
+parser.add_argument('--lambda_sac',            type=float, default=0.0)
+parser.add_argument('--lambda_var',            type=float, default=0.2)
+parser.add_argument('--vapl_warmup',           type=int,   default=3000)
+parser.add_argument('--variation_warmup',      type=int,   default=3000)
+parser.add_argument('--embedding_dim',         type=int,   default=256)
+parser.add_argument('--max_samples_per_class', type=int,   default=200)
 args = parser.parse_args()
 
 
@@ -119,7 +141,7 @@ if __name__ == '__main__':
     prototype_memory = feature_memory.FeatureMemory(elements_per_class=32, n_classes=num_classes)
 
     train_transform = transforms.Compose([
-        RandomRotFlip(),
+        AMOSSafeAugment(),
         RandomCrop(patch_size),
         ToTensor(),
     ])
@@ -160,6 +182,20 @@ if __name__ == '__main__':
     adv_loss = losses.VAT3d(epi=args.magnitude, n_classes=num_classes)
     optimizer = optim.SGD(model.parameters(), lr=args.base_lr, momentum=0.9, weight_decay=0.0001)
 
+    use_fused = args.lambda_cdba > 0 or args.lambda_sac > 0
+    if use_fused:
+        fused_proxy = FusedProxyLoss(
+            in_channels            = args.n_filters * 16,
+            num_classes            = num_classes,
+            embedding_dim          = args.embedding_dim,
+            lambda_var             = args.lambda_var,
+            ignore_index           = 255,
+            tau_var                = 5.0,
+            max_samples_per_class  = args.max_samples_per_class,
+            variation_warmup_iters = args.variation_warmup,
+        ).cuda()
+        optimizer.add_param_group({'params': fused_proxy.parameters()})
+
     writer = SummaryWriter(snapshot_path + '/log')
     iters_per_epoch = min(len(labeled_loader), len(unlabeled_loader))
     logging.info('%s iterations per epoch (labeled=%s, unlabeled=%s)',
@@ -179,7 +215,10 @@ if __name__ == '__main__':
             label_batch = torch.cat([label_l, label_u], dim=0).cuda()
 
             model.train()
-            outputs, embedding = model(volume_batch)
+            if use_fused:
+                outputs, embedding, feat = model(volume_batch, return_features=True)
+            else:
+                outputs, embedding = model(volume_batch)
             outputs_soft = F.softmax(outputs, dim=1)
             labeled_features = embedding[:args.labeled_bs, ...]
             unlabeled_features = embedding[args.labeled_bs:, ...]
@@ -240,6 +279,20 @@ if __name__ == '__main__':
             loss = loss_seg_dice + consistency_weight * (
                 loss_lds + 0.1 * (loss_contr_labeled + loss_contr_unlabeled)
             )
+
+            sac_active  = use_fused and args.lambda_sac > 0
+            cdba_active = use_fused and args.lambda_cdba > 0 and iter_num >= args.vapl_warmup
+            if sac_active or cdba_active:
+                loss_cdba, loss_sac, fp_stats = fused_proxy(
+                    feat, true_labels, args.labeled_bs, iter_num=iter_num)
+                loss_fp = torch.zeros(1).cuda()
+                if sac_active:
+                    loss_fp = loss_fp + args.lambda_sac * loss_sac
+                if cdba_active:
+                    loss_fp = loss_fp + args.lambda_cdba * loss_cdba
+                loss = loss + loss_fp
+                writer.add_scalar('fp/loss_sac',  fp_stats.loss_sac,  iter_num)
+                writer.add_scalar('fp/loss_cdba', fp_stats.loss_cdba, iter_num)
 
             optimizer.zero_grad()
             loss.backward()

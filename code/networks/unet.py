@@ -163,7 +163,9 @@ class UNet(nn.Module):
     def forward_prediction_head(self, features):
         return self.prediction_head(features)
 
-    def forward(self, x):
+    def forward(self, x, return_features=False):
         feature = self.encoder(x)
         output, features = self.decoder(feature)
+        if return_features:
+            return output, features, feature[-1]  # feature[-1]: [B, 256, H/16, W/16]
         return output, features

@@ -3,6 +3,10 @@ import torch
 from medpy import metric
 from scipy.ndimage import zoom
 
+# MedPy uses np.bool which was removed in NumPy 1.24
+if not hasattr(np, 'bool'):
+    np.bool = bool
+
 
 def calculate_metric_percase(pred, gt):
     pred = (pred > 0).astype(np.uint8)

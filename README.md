@@ -1,108 +1,113 @@
-# SS-Net ECCV Baseline Reproduction
+# SS-Net ECCV Ours Reproduction
 
-基于 [SS-Net](https://github.com/ycwu1997/SS-Net) 在 ECCV Challenge 数据划分上的复现，包含 **Synapse 20%** 与 **AMOS 5%** 两个实验的完整代码、最佳权重与评估结果。
+本仓库整理了 SS-Net 在 ECCV Synapse / AMOS 数据划分上的复现代码、最佳权重、数据划分文件和最终评估结果。
 
-详细指标见 **[RESULTS.md](RESULTS.md)**。
+最重要的入口文件：
+
+| 文件 | 用途 |
+|---|---|
+| `reproducibility/REPRODUCTION_INDEX.md` | 完整复现索引：最佳权重、split、checksum、运行命令、重要文件清单 |
+| `RESULTS.md` | 结果速查表：总体指标和逐类指标 |
+| `reproducibility/DETAILED_CLASS_RESULTS.md` | 逐类结果归档 |
+
+## 结论
+
+当前最佳复现结果是 **AMOS CT-only 5% labeled split 的 SSNet_FP2_CT**：
+
+| Experiment | Dataset | Best checkpoint | DSC | HD95 | NSD | ASD |
+|---|---|---|---:|---:|---:|---:|
+| SSNet_FP2_CT | AMOS CT-only 5% | `model/AMOS_SSNet_FP2_CT_5p_ct/VNet/VNet_best_model.pth` | 51.26 | 41.72 | 55.84 | 36.21 |
 
 ## 环境
 
 - Python 3.8+
-- PyTorch 1.8+ / CUDA 11.x
-- 单卡 GPU（训练 Synapse ~数小时，AMOS ~20h）
+- PyTorch / CUDA 版本按本机或 HPC GPU 安装
+- 其他依赖：
 
 ```bash
 pip install -r requirements.txt
-# PyTorch 需按 CUDA 版本单独安装
 ```
+
+> `.pth` 权重通过 Git LFS 托管。重新 clone 后请确认执行过 `git lfs pull`。
 
 ## 数据准备
 
-将 ECCV 数据集放到本地，并设置环境变量：
+设置 ECCV 数据根目录：
 
 ```bash
 export ECCV_ROOT=/path/to/ECCV
 ```
 
-目录结构应包含：
+本次复现使用的实际 split 已归档在 `reproducibility/splits/`。从零复现时，请保证 `$ECCV_ROOT` 至少包含：
 
-```
-ECCV/
-├── Synapse/
-│   ├── data/          # npz slices
-│   └── splits/        # labeled_20p.txt, unlabeled_20p.txt, val.txt, test.txt
-└── AMOS/
-    ├── imagesTr/, imagesVa/, imagesTs/
-    ├── labelsTr/, labelsVa/, labelsTs/
-    └── splits/        # labeled_5p.txt, unlabeled_5p.txt, eval.txt, test.txt
+```text
+$ECCV_ROOT/AMOS/*_image.npy
+$ECCV_ROOT/AMOS/*_label.npy
+$ECCV_ROOT/amos_splits/*.txt
+$ECCV_ROOT/Synapse/*.h5
+$ECCV_ROOT/synapse_splits/*.txt
 ```
 
-HPC 部署可参考 `deploy_to_hpc.sh` 与 `slurm/setup_hpc_data.sh`。
-
-## 快速评估（使用仓库内最佳权重）
-
-仓库已包含训练好的最佳权重，可直接复现测试结果：
+验证数据：
 
 ```bash
-# Synapse 四指标 (DSC, HD95, NSD, ASD)
-bash scripts/reproduce_eval.sh synapse
+python scripts/verify_eccv_data.py
+```
 
-# AMOS 四指标（约 2–3 小时）
-bash scripts/reproduce_eval.sh amos
+## 快速评估
+
+从仓库根目录运行：
+
+```bash
+# 推荐主结果：AMOS SSNet_FP2_CT 5% CT-only
+bash scripts/reproduce_eval.sh amos_fp2_ct 0
+
+# 其他归档结果
+bash scripts/reproduce_eval.sh amos 0
+bash scripts/reproduce_eval.sh synapse 0
+bash scripts/reproduce_eval.sh synapse_fp2 0
 ```
 
 ## 从头训练
 
-### Synapse 20%
+主结果对应的 HPC 训练脚本：
 
 ```bash
-bash train_eccv_synapse.sh
-# 或 HPC: sbatch slurm/ssnet_synapse_20p.slurm
+sbatch slurm/ssnet_amos5p_fp2_ct_z2.slurm
 ```
 
-### AMOS 5%
+脚本核心参数：
 
 ```bash
-bash train_eccv_amos.sh
-# 或 HPC: sbatch slurm/ssnet_amos_5p.slurm
+python ./code/train_eccv_amos.py \
+  --exp SSNet_FP2_CT \
+  --split_labeled labeled_5p_ct \
+  --split_unlabeled unlabeled_5p_ct \
+  --split_eval eval_ct \
+  --max_iteration 30000 \
+  --base_lr 0.01 \
+  --batch_size 4 \
+  --labeled_bs 2 \
+  --gpu 0 \
+  --seed 1337 \
+  --lambda_sac 0.05 \
+  --lambda_cdba 0.05 \
+  --lambda_var 0.2 \
+  --vapl_warmup 6000 \
+  --variation_warmup 6000 \
+  --embedding_dim 256 \
+  --max_samples_per_class 200
 ```
-
-## 最佳权重
-
-| 实验 | 路径 |
-|------|------|
-| Synapse 20% | `model/Synapse_SSNet_20p/unet/unet_best_model.pth` |
-| AMOS 5% | `model/AMOS_SSNet_5p/VNet/VNet_best_model.pth` |
-
-> 大文件通过 Git LFS 托管。
-
-## 关键训练超参
-
-| 参数 | Synapse | AMOS |
-|------|---------|------|
-| split | labeled_20p / unlabeled_20p | labeled_5p / unlabeled_5p |
-| network | UNet 2D | VNet 3D (n_filters=32) |
-| max_iterations | 30000 | 30000 |
-| base_lr | 0.01 | 0.01 |
-| seed | 1337 | 1337 |
 
 ## 目录结构
 
-```
-├── code/                  # 训练、测试、评估脚本
-│   ├── train_eccv_synapse.py
-│   ├── train_eccv_amos.py
-│   ├── test_eccv_synapse.py
-│   ├── test_eccv_amos.py
-│   ├── eval_synapse_4metrics.py
-│   ├── eval_amos_4metrics.py
-│   ├── dataloaders/
-│   ├── networks/
-│   └── utils/
-├── model/                 # 最佳权重与评估输出
-├── scripts/               # 辅助脚本
-├── slurm/                 # HPC Slurm 作业
-├── RESULTS.md             # 详细实验结果表
-└── requirements.txt
+```text
+code/                 训练、评估、模型、数据读取代码
+model/                已归档的最佳权重和评估输出
+reproducibility/      split 文件、完整复现索引、逐类结果
+scripts/              数据检查、评估复现、监控脚本
+slurm/                HPC 环境和训练作业脚本
+RESULTS.md            结果速查表
 ```
 
 ## 引用
@@ -116,7 +121,3 @@ bash train_eccv_amos.sh
   year={2022}
 }
 ```
-
-## 致谢
-
-代码改编自 [SS-Net](https://github.com/ycwu1997/SS-Net)、[MC-Net](https://github.com/ycwu1997/MC-Net) 等开源项目。

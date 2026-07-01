@@ -131,7 +131,7 @@ class Resize(object):
     def __call__(self, sample):
         image, label = sample['image'], sample['label']
         (w, h, d) = image.shape
-        label = label.astype(np.bool)
+        label = label.astype(bool)
         image = sk_trans.resize(image, self.output_size, order = 1, mode = 'constant', cval = 0)
         label = sk_trans.resize(label, self.output_size, order = 0)
         assert(np.max(label) == 1 and np.min(label) == 0)

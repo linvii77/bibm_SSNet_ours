@@ -280,10 +280,12 @@ class VNet(nn.Module):
     def forward_prediction_head(self, features):
         return self.prediction_head(features)
 
-    def forward(self, input):
+    def forward(self, input, return_features=False):
         features = self.encoder(input)
         out_seg, embedding = self.decoder(features)
-        return out_seg, embedding # 4, 16, 112, 112, 80
+        if return_features:
+            return out_seg, embedding, features[-1]  # features[-1]: [B, n_filters*16, D/16, H/16, W/16]
+        return out_seg, embedding  # 4, 16, 112, 112, 80
     
 if __name__ == '__main__':
     # compute FLOPS & PARAMETERS

@@ -24,6 +24,7 @@ from dataloaders.eccv_dataset import (
 from dataloaders.eccv_io import ECCV_ROOT
 from networks.net_factory import net_factory
 from utils import contrastive_losses, feature_memory, losses, ramps, val_eccv
+from utils.fused_proxy import FusedProxyLoss
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--eccv_root', type=str, default=ECCV_ROOT, help='ECCV data root (read-only)')
@@ -44,6 +45,13 @@ parser.add_argument('--gpu', type=str, default='0', help='GPU id')
 parser.add_argument('--consistency', type=float, default=0.1, help='consistency weight')
 parser.add_argument('--consistency_rampup', type=float, default=200.0, help='consistency rampup')
 parser.add_argument('--magnitude', type=float, default=6.0, help='VAT magnitude')
+parser.add_argument('--lambda_cdba',           type=float, default=0.0)
+parser.add_argument('--lambda_sac',            type=float, default=0.0)
+parser.add_argument('--lambda_var',            type=float, default=0.2)
+parser.add_argument('--vapl_warmup',           type=int,   default=3000)
+parser.add_argument('--variation_warmup',      type=int,   default=3000)
+parser.add_argument('--embedding_dim',         type=int,   default=256)
+parser.add_argument('--max_samples_per_class', type=int,   default=200)
 args = parser.parse_args()
 
 
@@ -93,6 +101,20 @@ def train(args, snapshot_path):
     dice_loss = losses.DiceLoss(n_classes=num_classes)
     adv_loss = losses.VAT2d(epi=args.magnitude, n_classes=num_classes)
 
+    use_fused = args.lambda_cdba > 0 or args.lambda_sac > 0
+    if use_fused:
+        fused_proxy = FusedProxyLoss(
+            in_channels            = 256,
+            num_classes            = num_classes,
+            embedding_dim          = args.embedding_dim,
+            lambda_var             = args.lambda_var,
+            ignore_index           = 255,
+            tau_var                = 5.0,
+            max_samples_per_class  = args.max_samples_per_class,
+            variation_warmup_iters = args.variation_warmup,
+        ).cuda()
+        optimizer.add_param_group({'params': fused_proxy.parameters()})
+
     writer = SummaryWriter(snapshot_path + '/log')
     logging.info('%s iterations per epoch', len(trainloader))
 
@@ -107,7 +129,10 @@ def train(args, snapshot_path):
             volume_batch, label_batch = sampled_batch['image'], sampled_batch['label']
             volume_batch, label_batch = volume_batch.cuda(), label_batch.cuda()
 
-            outputs, embedding = model(volume_batch)
+            if use_fused:
+                outputs, embedding, feat = model(volume_batch, return_features=True)
+            else:
+                outputs, embedding = model(volume_batch)
             outputs_soft = F.softmax(outputs, dim=1)
 
             labeled_features = embedding[:args.labeled_bs, ...]
@@ -169,6 +194,20 @@ def train(args, snapshot_path):
             loss = loss_seg_dice + consistency_weight * (
                 loss_lds + 0.1 * (loss_contr_labeled + loss_contr_unlabeled)
             )
+
+            sac_active  = use_fused and args.lambda_sac > 0
+            cdba_active = use_fused and args.lambda_cdba > 0 and iter_num >= args.vapl_warmup
+            if sac_active or cdba_active:
+                loss_cdba, loss_sac, fp_stats = fused_proxy(
+                    feat, true_labels, args.labeled_bs, iter_num=iter_num)
+                loss_fp = torch.zeros(1).cuda()
+                if sac_active:
+                    loss_fp = loss_fp + args.lambda_sac * loss_sac
+                if cdba_active:
+                    loss_fp = loss_fp + args.lambda_cdba * loss_cdba
+                loss = loss + loss_fp
+                writer.add_scalar('fp/loss_sac',  fp_stats.loss_sac,  iter_num)
+                writer.add_scalar('fp/loss_cdba', fp_stats.loss_cdba, iter_num)
 
             optimizer.zero_grad()
             loss.backward()

@@ -3,11 +3,11 @@
 set -euo pipefail
 
 INTERVAL="${INTERVAL:-600}"   # seconds, default 10 min
-HPC_USER="${HPC_USER:-yuangluo22}"
-HPC_HOST="${HPC_HOST:-login.hpc.xjtlu.edu.cn}"
-ROOT="${SSNET_HPC_ROOT:-/gpfs/work/aac/yuangluo22/SS-Net-eccv}"
+HPC_USER="${HPC_USER:-zimuzhang2302}"
+HPC_HOST="${HPC_HOST:-xeclogin.hpc.xjtlu.edu.cn}"
+ROOT="${SSNET_HPC_ROOT:-/gpfs/work/aac/zimuzhang2302/SS-Net-eccv}"
 SYN_MAX=30000
-AMOS_MAX=15000
+AMOS_MAX=30000
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -15,7 +15,9 @@ LOG_FILE="${PROJECT_DIR}/logs/patrol_ssnet.log"
 mkdir -p "${PROJECT_DIR}/logs"
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=15)
-if [ -n "${HPC_PASS:-}" ]; then
+if [ -n "${HPC_PASS_FILE:-}" ]; then
+  SSH=(sshpass -f "${HPC_PASS_FILE}" ssh "${SSH_OPTS[@]}" "${HPC_USER}@${HPC_HOST}")
+elif [ -n "${HPC_PASS:-}" ]; then
   SSH=(sshpass -p "${HPC_PASS}" ssh "${SSH_OPTS[@]}" "${HPC_USER}@${HPC_HOST}")
 else
   SSH=(ssh "${SSH_OPTS[@]}" "${HPC_USER}@${HPC_HOST}")
@@ -45,22 +47,22 @@ AMOS_MAX=${AMOS_MAX}
 echo "===QUEUE==="
 squeue -u ${HPC_USER} -o '%.10i %.9j %.8T %.10M' 2>/dev/null | grep -E 'JOBID|ssnet_' || echo '(no ssnet jobs)'
 echo "===SYNAPSE==="
-syn=\$(ls -t \${ROOT}/slurm_logs/ssnet_syn20p_*.out 2>/dev/null | head -1)
+syn=\$(ls -t \${ROOT}/slurm_logs/ssnet_syn*.out 2>/dev/null | head -1)
 if [ -n "\$syn" ]; then
   echo "log=\$syn"
   grep 'iteration ' "\$syn" 2>/dev/null | tail -1
   grep 'mean_dice' "\$syn" 2>/dev/null | tail -1
-  sacct -j \$(basename "\$syn" | sed 's/ssnet_syn20p_\\([0-9]*\\)\\.out/\\1/') --format=State,Elapsed -n 2>/dev/null | head -1 || true
+  sacct -j \$(basename "\$syn" | sed 's/.*_\\([0-9]*\\)\\.out/\\1/') --format=State,Elapsed -n 2>/dev/null | head -1 || true
 else echo 'no synapse log'
 fi
 echo "===AMOS==="
-amos=\$(ls -t \${ROOT}/slurm_logs/ssnet_amos5p_*.out 2>/dev/null | head -1)
+amos=\$(ls -t \${ROOT}/slurm_logs/ssnet_amos*.out 2>/dev/null | head -1)
 if [ -n "\$amos" ]; then
   echo "log=\$amos"
   grep 'iteration ' "\$amos" 2>/dev/null | tail -1
-  sacct -j \$(basename "\$amos" | sed 's/ssnet_amos5p_\\([0-9]*\\)\\.out/\\1/') --format=State,Elapsed -n 2>/dev/null | head -1 || true
-  tail -1 \${ROOT}/slurm_logs/ssnet_amos5p_*.err 2>/dev/null | cut -c1-80 || true
-  ls \${ROOT}/model/AMOS_SSNet_5p/VNet/*best*.pth 2>/dev/null | tail -1 || echo 'no best ckpt yet'
+  sacct -j \$(basename "\$amos" | sed 's/.*_\\([0-9]*\\)\\.out/\\1/') --format=State,Elapsed -n 2>/dev/null | head -1 || true
+  tail -1 \${ROOT}/slurm_logs/ssnet_amos*.err 2>/dev/null | cut -c1-80 || true
+  find \${ROOT}/model -path '*/VNet/*best*.pth' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2- || echo 'no best ckpt yet'
 else echo 'no amos log'
 fi
 echo "===DONE==="

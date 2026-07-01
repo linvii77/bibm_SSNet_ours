@@ -14,10 +14,30 @@ fi
 TARGET="${1:-all}"
 GPU="${2:-0}"
 
+run_amos_fp2_ct() {
+  echo "=== AMOS SSNet_FP2_CT 5% CT-only 4-metric eval (GPU $GPU, ~1.5-3h) ==="
+  python ./code/eval_amos_4metrics.py \
+    --exp SSNet_FP2_CT \
+    --split_labeled labeled_5p_ct \
+    --split_test test_ct \
+    --gpu "$GPU"
+  echo "-> model/AMOS_SSNet_FP2_CT_5p_ct/VNet/evaluation_4metrics.txt"
+}
+
 run_synapse() {
   echo "=== Synapse 20% 4-metric eval (GPU $GPU) ==="
   python ./code/eval_synapse_4metrics.py --split_labeled labeled_20p --gpu "$GPU"
   echo "-> model/Synapse_SSNet_20p/unet/evaluation_4metrics.txt"
+}
+
+run_synapse_fp2() {
+  echo "=== Synapse SSNet_FP2 20% 4-metric eval (GPU $GPU) ==="
+  python ./code/eval_synapse_4metrics.py \
+    --exp SSNet_FP2 \
+    --split_labeled labeled_20p \
+    --split_test test \
+    --gpu "$GPU"
+  echo "-> model/Synapse_SSNet_FP2_20p/unet/evaluation_4metrics.txt"
 }
 
 run_amos() {
@@ -27,13 +47,15 @@ run_amos() {
 }
 
 case "$TARGET" in
-  synapse) run_synapse ;;
-  amos)    run_amos ;;
-  all)     run_synapse; run_amos ;;
+  amos_fp2_ct)  run_amos_fp2_ct ;;
+  synapse_fp2)  run_synapse_fp2 ;;
+  synapse)      run_synapse ;;
+  amos)         run_amos ;;
+  all)          run_amos_fp2_ct; run_synapse_fp2; run_synapse; run_amos ;;
   *)
-    echo "Usage: $0 [synapse|amos|all] [gpu_id]"
+    echo "Usage: $0 [amos_fp2_ct|synapse_fp2|synapse|amos|all] [gpu_id]"
     exit 1
     ;;
 esac
 
-echo "Done. See RESULTS.md for reference numbers."
+echo "Done. See RESULTS.md and reproducibility/REPRODUCTION_INDEX.md for reference numbers."

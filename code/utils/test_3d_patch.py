@@ -2,6 +2,7 @@ import h5py
 import math
 import nibabel as nib
 import numpy as np
+import numpy as _np_compat; _np_compat.bool = bool if not hasattr(_np_compat, "bool") else _np_compat.bool
 from medpy import metric
 import torch
 import torch.nn.functional as F
@@ -130,9 +131,9 @@ def test_single_case(model, image, stride_xy, stride_z, patch_size, num_classes=
                   = cnt[xs:xs+patch_size[0], ys:ys+patch_size[1], zs:zs+patch_size[2]] + 1
     score_map = score_map/np.expand_dims(cnt,axis=0)
     if num_classes <= 2:
-        label_map = (score_map[1] > score_map[0]).astype(np.int)
+        label_map = (score_map[1] > score_map[0]).astype(int)
     else:
-        label_map = np.argmax(score_map, axis=0).astype(np.int)
+        label_map = np.argmax(score_map, axis=0).astype(int)
     if add_pad:
         label_map = label_map[wl_pad:wl_pad+w,hl_pad:hl_pad+h,dl_pad:dl_pad+d]
         score_map = score_map[:,wl_pad:wl_pad+w,hl_pad:hl_pad+h,dl_pad:dl_pad+d]
